@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isTrainer } from "@/lib/supabase/profile";
 import BackButton from "@/components/BackButton";
 import { loadTrainingTypeKeys } from "@/lib/eventTypes";
+import PlayerAttendanceTable from "./PlayerAttendanceTable";
 
 type AttendanceRow = {
   player_id: string;
@@ -453,13 +454,13 @@ export default async function StatsPage({
                 <h2 className="mb-3 font-medium">
                   Spieler – Anwesenheit Saison {season}
                 </h2>
-                <AttendanceTable
-                  caption="Spieler-Anwesenheit gesamte Saison"
-                  rows={seasonPivot}
+                <PlayerAttendanceTable
+                  season={season}
+                  rows={seasonPivot.map(({ id, name, training, game }) => ({ id, name, training, game }))}
                   {...(canSeeAssessments && {
-                    performanceByPlayer,
-                    motivationByPlayer,
-                    disciplineByPlayer,
+                    performance: Object.fromEntries(performanceByPlayer),
+                    motivation: Object.fromEntries(motivationByPlayer),
+                    discipline: Object.fromEntries(disciplineByPlayer),
                   })}
                 />
               </section>
