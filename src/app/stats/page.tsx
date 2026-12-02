@@ -3,7 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { isTrainer } from "@/lib/supabase/profile";
 import BackButton from "@/components/BackButton";
 import { loadTrainingTypeKeys } from "@/lib/eventTypes";
-import PlayerAttendanceTable from "./PlayerAttendanceTable";
+import StatsAttendanceTable from "./StatsAttendanceTable";
+import StatsMonthTable from "./StatsMonthTable";
 
 type AttendanceRow = {
   player_id: string;
@@ -43,10 +44,6 @@ type AssessmentAttendanceRow = {
   discipline: string | null;
 };
 
-const PERFORMANCE_ORDER = ["stark", "mittel", "schwach"];
-const MOTIVATION_ORDER = ["hoch", "mittel", "niedrig"];
-const DISCIPLINE_ORDER = ["sehr gut", "mittel", "gering"];
-
 function countByPlayer(rows: AssessmentAttendanceRow[], field: "performance" | "motivation" | "discipline") {
   const byPlayer = new Map<string, Record<string, number>>();
   for (const row of rows) {
@@ -57,10 +54,6 @@ function countByPlayer(rows: AssessmentAttendanceRow[], field: "performance" | "
     byPlayer.set(row.player_id, counts);
   }
   return byPlayer;
-}
-
-function formatCounts(counts: Record<string, number> | undefined, order: string[]) {
-  return order.map((key) => counts?.[key] ?? 0).join("/");
 }
 
 type PivotRow = {
@@ -87,173 +80,22 @@ function pivotById<T extends PivotRow>(rows: T[], idOf: (row: T) => string) {
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function formatPct(row: PivotRow | undefined) {
-  if (!row) return "–";
-  return `${row.attended}/${row.total} (${row.attendance_pct}%)`;
-}
-
-function formatMonthLabel(month: string) {
-  return new Date(month).toLocaleDateString("de-DE", {
-    month: "short",
-    year: "2-digit",
-  });
-}
-
+/** Monatsmatrix je Person (id fuer die Auswahl "einbeziehen"). */
 function toMonthMatrix(
-  monthPivot: { month: string; rows: { name: string; training?: PivotRow; game?: PivotRow } [] }[],
-  months: string[],
+  monthPivot: { month: string; rows: { id: string; name: string; training?: PivotRow; game?: PivotRow }[] }[],
   type: "training" | "game",
 ) {
-  const names = new Set<string>();
+  const names = new Map<string, string>();
   for (const { rows } of monthPivot) {
-    for (const row of rows) names.add(row.name);
+    for (const row of rows) names.set(row.id, row.name);
   }
-
-  return [...names].sort((a, b) => a.localeCompare(b)).map((name) => ({
-    name,
-    cells: monthPivot.map(
-      ({ rows }) => rows.find((r) => r.name === name)?.[type],
-    ),
-  }));
-}
-
-function AttendanceTable({
-  caption,
-  rows,
-  performanceByPlayer,
-  motivationByPlayer,
-  disciplineByPlayer,
-}: {
-  caption: string;
-  rows: { id: string; name: string; training?: PivotRow; game?: PivotRow }[];
-  performanceByPlayer?: Map<string, Record<string, number>>;
-  motivationByPlayer?: Map<string, Record<string, number>>;
-  disciplineByPlayer?: Map<string, Record<string, number>>;
-}) {
-  const showAssessment = !!performanceByPlayer;
-
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr className={showAssessment ? "" : "border-b border-zinc-200 dark:border-zinc-800"}>
-            <th rowSpan={showAssessment ? 2 : 1} className="py-2 pr-10 align-bottom">
-              Name
-            </th>
-            <th rowSpan={showAssessment ? 2 : 1} className="py-2 pr-10 align-bottom">
-              Training
-            </th>
-            <th rowSpan={showAssessment ? 2 : 1} className="py-2 pr-10 align-bottom">
-              Spiel
-            </th>
-            {showAssessment && (
-              <>
-                <th className="px-6 pt-2 text-center">Leistung</th>
-                <th className="px-6 pt-2 text-center">Motivation</th>
-                <th className="px-6 pt-2 text-center">Disziplin</th>
-              </>
-            )}
-          </tr>
-          {showAssessment && (
-            <tr className="border-b border-zinc-200 dark:border-zinc-800">
-              <th
-                colSpan={3}
-                className="whitespace-nowrap px-6 pb-2 text-center text-xs font-normal text-zinc-500"
-              >
-                (stark/mittel/schwach)
-              </th>
-            </tr>
-          )}
-        </thead>
-        <tbody>
-          {rows.map((entry) => (
-            <tr
-              key={entry.name}
-              className="border-b border-zinc-100 dark:border-zinc-900"
-            >
-              <td className="py-2 whitespace-nowrap">{entry.name}</td>
-              <td className="py-2">{formatPct(entry.training)}</td>
-              <td className="py-2">{formatPct(entry.game)}</td>
-              {showAssessment && (
-                <>
-                  <td className="px-6 py-2 text-center">
-                    {formatCounts(performanceByPlayer?.get(entry.id), PERFORMANCE_ORDER)}
-                  </td>
-                  <td className="px-6 py-2 text-center">
-                    {formatCounts(motivationByPlayer?.get(entry.id), MOTIVATION_ORDER)}
-                  </td>
-                  <td className="px-6 py-2 text-center">
-                    {formatCounts(disciplineByPlayer?.get(entry.id), DISCIPLINE_ORDER)}
-                  </td>
-                </>
-              )}
-            </tr>
-          ))}
-          {!rows.length && (
-            <tr>
-              <td colSpan={showAssessment ? 6 : 3} className="py-4 text-zinc-500">
-                Keine Daten fuer diese Saison.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function MonthMatrixTable({
-  caption,
-  months,
-  rows,
-}: {
-  caption: string;
-  months: string[];
-  rows: { name: string; cells: (PivotRow | undefined)[] }[];
-}) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr className="border-b border-zinc-200 dark:border-zinc-800">
-            <th className="py-2 pr-4">Name</th>
-            {months.map((month) => (
-              <th key={month} className="whitespace-nowrap py-2 px-2">
-                {formatMonthLabel(month)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.name}
-              className="border-b border-zinc-100 dark:border-zinc-900"
-            >
-              <td className="py-2 pr-4 whitespace-nowrap">{row.name}</td>
-              {row.cells.map((cell, i) => (
-                <td key={months[i]} className="whitespace-nowrap py-2 px-2">
-                  {formatPct(cell)}
-                </td>
-              ))}
-            </tr>
-          ))}
-          {!rows.length && (
-            <tr>
-              <td
-                colSpan={months.length + 1}
-                className="py-4 text-zinc-500"
-              >
-                Keine Daten fuer diese Saison.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
-  );
+  return [...names]
+    .sort((a, b) => a[1].localeCompare(b[1]))
+    .map(([id, name]) => ({
+      id,
+      name,
+      cells: monthPivot.map(({ rows }) => rows.find((r) => r.id === id)?.[type]),
+    }));
 }
 
 export default async function StatsPage({
@@ -283,6 +125,7 @@ export default async function StatsPage({
     { data: trainerByMonth },
     { data: byGoals },
     { data: assessmentRows },
+    { data: exclusionRows },
     canSeeAssessments,
   ] = await Promise.all([
     season && view === "season"
@@ -334,8 +177,18 @@ export default async function StatsPage({
           .in("events.type", trainingTypes)
           .is("events.deleted_at", null)
       : Promise.resolve({ data: [] as AssessmentAttendanceRow[] }),
+    // Wer nicht in den Team-Mittelwert einfliesst (gilt fuer alle Trainer des Teams)
+    season
+      ? supabase.from("stats_exclusions").select("person_type, person_id").eq("season", season)
+      : Promise.resolve({ data: [] as { person_type: string; person_id: string }[] }),
     isTrainer(),
   ]);
+  const excludedPlayerIds = (exclusionRows ?? [])
+    .filter((r) => r.person_type === "player")
+    .map((r) => r.person_id as string);
+  const excludedTrainerIds = (exclusionRows ?? [])
+    .filter((r) => r.person_type === "trainer")
+    .map((r) => r.person_id as string);
 
   const assessmentData = (assessmentRows as AssessmentAttendanceRow[] | null) ?? [];
   const performanceByPlayer = countByPlayer(assessmentData, "performance");
@@ -454,8 +307,11 @@ export default async function StatsPage({
                 <h2 className="mb-3 font-medium">
                   Spieler – Anwesenheit Saison {season}
                 </h2>
-                <PlayerAttendanceTable
+                <StatsAttendanceTable
                   season={season}
+                  personType="player"
+                  excludedIds={excludedPlayerIds}
+                  canWrite={canSeeAssessments}
                   rows={seasonPivot.map(({ id, name, training, game }) => ({ id, name, training, game }))}
                   {...(canSeeAssessments && {
                     performance: Object.fromEntries(performanceByPlayer),
@@ -469,9 +325,12 @@ export default async function StatsPage({
                 <h2 className="mb-3 font-medium">
                   Trainer – Anwesenheit Saison {season}
                 </h2>
-                <AttendanceTable
-                  caption="Trainer-Anwesenheit gesamte Saison"
-                  rows={trainerSeasonPivot}
+                <StatsAttendanceTable
+                  season={season}
+                  personType="trainer"
+                  excludedIds={excludedTrainerIds}
+                  canWrite={canSeeAssessments}
+                  rows={trainerSeasonPivot.map(({ id, name, training, game }) => ({ id, name, training, game }))}
                 />
               </section>
             </>
@@ -486,18 +345,26 @@ export default async function StatsPage({
                 <h3 className="mb-2 text-sm font-medium text-zinc-600 dark:text-zinc-400">
                   Training
                 </h3>
-                <MonthMatrixTable
+                <StatsMonthTable
                   caption="Spieler-Anwesenheit Training pro Monat"
+                  season={season}
+                  personType="player"
                   months={months}
-                  rows={toMonthMatrix(monthPivot, months, "training")}
+                  rows={toMonthMatrix(monthPivot, "training")}
+                  excludedIds={excludedPlayerIds}
+                  canWrite={canSeeAssessments}
                 />
                 <h3 className="mb-2 mt-6 text-sm font-medium text-zinc-600 dark:text-zinc-400">
                   Spiel
                 </h3>
-                <MonthMatrixTable
+                <StatsMonthTable
                   caption="Spieler-Anwesenheit Spiel pro Monat"
+                  season={season}
+                  personType="player"
                   months={months}
-                  rows={toMonthMatrix(monthPivot, months, "game")}
+                  rows={toMonthMatrix(monthPivot, "game")}
+                  excludedIds={excludedPlayerIds}
+                  canWrite={canSeeAssessments}
                 />
               </section>
 
@@ -508,18 +375,26 @@ export default async function StatsPage({
                 <h3 className="mb-2 text-sm font-medium text-zinc-600 dark:text-zinc-400">
                   Training
                 </h3>
-                <MonthMatrixTable
+                <StatsMonthTable
                   caption="Trainer-Anwesenheit Training pro Monat"
+                  season={season}
+                  personType="trainer"
                   months={trainerMonths}
-                  rows={toMonthMatrix(trainerMonthPivot, trainerMonths, "training")}
+                  rows={toMonthMatrix(trainerMonthPivot, "training")}
+                  excludedIds={excludedTrainerIds}
+                  canWrite={canSeeAssessments}
                 />
                 <h3 className="mb-2 mt-6 text-sm font-medium text-zinc-600 dark:text-zinc-400">
                   Spiel
                 </h3>
-                <MonthMatrixTable
+                <StatsMonthTable
                   caption="Trainer-Anwesenheit Spiel pro Monat"
+                  season={season}
+                  personType="trainer"
                   months={trainerMonths}
-                  rows={toMonthMatrix(trainerMonthPivot, trainerMonths, "game")}
+                  rows={toMonthMatrix(trainerMonthPivot, "game")}
+                  excludedIds={excludedTrainerIds}
+                  canWrite={canSeeAssessments}
                 />
               </section>
             </>

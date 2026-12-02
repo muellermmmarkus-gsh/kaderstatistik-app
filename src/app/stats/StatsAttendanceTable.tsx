@@ -1,104 +1,61 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import {
+  DISCIPLINE_ORDER,
+  MOTIVATION_ORDER,
+  PERFORMANCE_ORDER,
+  averageCounts,
+  formatAverageAttendance,
+  formatCounts,
+  formatPct,
+  type Attendance,
+  type Counts,
+} from "./statsShared";
+import { useStatsExclusions } from "./useStatsExclusions";
 
-type Attendance = { attended: number; total: number; attendance_pct: number };
-type Counts = Record<string, number>;
-
-export type PlayerStatsRow = {
+export type StatsRow = {
   id: string;
   name: string;
   training?: Attendance;
   game?: Attendance;
 };
 
-const PERFORMANCE_ORDER = ["stark", "mittel", "schwach"];
-const MOTIVATION_ORDER = ["hoch", "mittel", "niedrig"];
-const DISCIPLINE_ORDER = ["sehr gut", "mittel", "gering"];
-
-const round1 = (v: number) => Math.round(v * 10) / 10;
-
-function formatPct(row: Attendance | undefined) {
-  if (!row) return "–";
-  return `${row.attended}/${row.total} (${row.attendance_pct}%)`;
-}
-
-function formatCounts(counts: Counts | undefined, order: string[]) {
-  return order.map((key) => counts?.[key] ?? 0).join("/");
-}
-
-/** Mittelwert der Quote (Prozent) und der Einheiten ueber alle Spieler mit Daten. */
-function averageAttendance(rows: (Attendance | undefined)[]) {
-  const present = rows.filter((r): r is Attendance => !!r);
-  if (!present.length) return "–";
-  const avg = (f: (r: Attendance) => number) => round1(present.reduce((s, r) => s + f(r), 0) / present.length);
-  return `Ø ${avg((r) => r.attended)}/${avg((r) => r.total)} (${avg((r) => Number(r.attendance_pct))}%)`;
-}
-
-/** Durchschnittliche Anzahl je Bewertung pro Spieler. */
-function averageCounts(rows: (Counts | undefined)[], order: string[]) {
-  if (!rows.length) return "–";
-  return order.map((key) => round1(rows.reduce((s, c) => s + (c?.[key] ?? 0), 0) / rows.length)).join("/");
-}
-
-const storageKey = (season: string) => `stats-excluded-players:${season}`;
-
 /**
- * Spieler-Anwesenheit der Saison mit Team-Mittelwert oben. Spieler ohne Haken
- * bei "Spieler in Statistik einbeziehen" zaehlen nicht zum Mittelwert; die
- * Auswahl wird je Saison in diesem Browser gemerkt.
+ * Anwesenheit der Saison (Spieler oder Trainer) mit Team-Mittelwert oben.
+ * Wer bei "... in Statistik einbeziehen" keinen Haken hat, zaehlt nicht zum
+ * Mittelwert; die Auswahl gilt fuer alle Trainer des Teams (stats_exclusions).
  */
-export default function PlayerAttendanceTable({
+export default function StatsAttendanceTable({
   season,
+  personType,
   rows,
+  excludedIds,
+  canWrite,
   performance,
   motivation,
   discipline,
 }: {
   season: string;
-  rows: PlayerStatsRow[];
-  /** Nur fuer Trainer (Bewertungen). */
+  personType: "player" | "trainer";
+  rows: StatsRow[];
+  excludedIds: string[];
+  canWrite: boolean;
+  /** Nur fuer Trainer sichtbar (Bewertungen der Spieler). */
   performance?: Record<string, Counts>;
   motivation?: Record<string, Counts>;
   discipline?: Record<string, Counts>;
 }) {
   const showAssessment = !!performance;
-  const [excluded, setExcluded] = useState<Set<string>>(new Set());
-
-  // Gemerkte Auswahl erst nach dem ersten Rendern laden (sonst weicht das
-  // Server-Rendering ab); Standard: alle Spieler einbezogen.
-  useEffect(() => {
-    queueMicrotask(() => {
-      try {
-        const saved = JSON.parse(localStorage.getItem(storageKey(season)) ?? "[]");
-        setExcluded(new Set(Array.isArray(saved) ? saved.map(String) : []));
-      } catch {
-        setExcluded(new Set());
-      }
-    });
-  }, [season]);
-
-  function toggle(id: string, include: boolean) {
-    setExcluded((prev) => {
-      const next = new Set(prev);
-      if (include) next.delete(id);
-      else next.add(id);
-      try {
-        localStorage.setItem(storageKey(season), JSON.stringify([...next]));
-      } catch {
-        // Speichern im Browser nicht moeglich - Auswahl gilt dann nur bis zum Neuladen.
-      }
-      return next;
-    });
-  }
-
-  const included = rows.filter((r) => !excluded.has(r.id));
+  const { isIncluded, toggle, error } = useStatsExclusions(season, personType, excludedIds);
+  const included = rows.filter((r) => isIncluded(r.id));
   const cols = 3 + (showAssessment ? 3 : 0) + 1;
+  const personLabel = personType === "player" ? "Spieler" : "Trainer";
 
   return (
     <div className="overflow-x-auto">
+      {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
       <table className="w-full text-left text-sm">
-        <caption className="sr-only">Spieler-Anwesenheit gesamte Saison</caption>
+        <caption className="sr-only">{personLabel}-Anwesenheit gesamte Saison</caption>
         <thead>
           <tr className={showAssessment ? "" : "border-b border-zinc-200 dark:border-zinc-800"}>
             <th rowSpan={showAssessment ? 2 : 1} className="py-2 pr-10 align-bottom">
@@ -121,7 +78,7 @@ export default function PlayerAttendanceTable({
               rowSpan={showAssessment ? 2 : 1}
               className="max-w-28 py-2 pl-4 text-center align-bottom text-xs font-medium leading-tight"
             >
-              Spieler in Statistik einbeziehen
+              {personLabel} in Statistik einbeziehen
             </th>
           </tr>
           {showAssessment && (
@@ -141,11 +98,15 @@ export default function PlayerAttendanceTable({
               <td className="whitespace-nowrap py-2">
                 Ø Team
                 <span className="block text-xs font-normal text-zinc-500">
-                  {included.length} von {rows.length} Spielern
+                  {included.length} von {rows.length} {personLabel}n
                 </span>
               </td>
-              <td className="whitespace-nowrap py-2 pr-4">{averageAttendance(included.map((r) => r.training))}</td>
-              <td className="whitespace-nowrap py-2 pr-4">{averageAttendance(included.map((r) => r.game))}</td>
+              <td className="whitespace-nowrap py-2 pr-4">
+                {formatAverageAttendance(included.map((r) => r.training))}
+              </td>
+              <td className="whitespace-nowrap py-2 pr-4">
+                {formatAverageAttendance(included.map((r) => r.game))}
+              </td>
               {showAssessment && (
                 <>
                   <td className="whitespace-nowrap px-6 py-2 text-center">
@@ -163,11 +124,11 @@ export default function PlayerAttendanceTable({
             </tr>
           )}
           {rows.map((entry) => {
-            const isIncluded = !excluded.has(entry.id);
+            const inc = isIncluded(entry.id);
             return (
               <tr
                 key={entry.id}
-                className={`border-b border-zinc-100 dark:border-zinc-900 ${isIncluded ? "" : "text-zinc-400 dark:text-zinc-600"}`}
+                className={`border-b border-zinc-100 dark:border-zinc-900 ${inc ? "" : "text-zinc-400 dark:text-zinc-600"}`}
               >
                 <td className="whitespace-nowrap py-2">{entry.name}</td>
                 <td className="py-2">{formatPct(entry.training)}</td>
@@ -188,7 +149,8 @@ export default function PlayerAttendanceTable({
                 <td className="py-2 pl-4 text-center">
                   <input
                     type="checkbox"
-                    checked={isIncluded}
+                    checked={inc}
+                    disabled={!canWrite}
                     onChange={(e) => toggle(entry.id, e.target.checked)}
                     aria-label={`${entry.name} in Statistik einbeziehen`}
                     className="h-4 w-4"
