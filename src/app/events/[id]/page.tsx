@@ -14,6 +14,7 @@ import TriStateRegistration from "./TriStateRegistration";
 import RegistrationCount from "./RegistrationCount";
 import EventTimeSelect from "./EventTimeSelect";
 import ShirtNumberGuard from "./ShirtNumberGuard";
+import EventDocuments from "./EventDocuments";
 import { getShirtNumbers, SHIRT_NUMBER_MAX } from "@/lib/shirtNumbers";
 import { ownSideOf } from "@/app/results/teams";
 import { eventTypeLabel, loadEventTypeLabels, loadTrainingTypeKeys } from "@/lib/eventTypes";
@@ -51,7 +52,9 @@ export default async function EventDetailPage({
     { data: trainers },
     { data: trainerAttendance },
     { data: seasons },
+    { data: documents },
     canWrite,
+    profile,
   ] = await Promise.all([
     supabase
       .from("players")
@@ -77,7 +80,13 @@ export default async function EventDetailPage({
       .select("trainer_id, present, confirmed")
       .eq("event_id", id),
     supabase.from("seasons").select("name").order("name", { ascending: false }),
+    supabase
+      .from("event_documents")
+      .select("id, file_name, size_bytes, created_at")
+      .eq("event_id", id)
+      .order("created_at"),
     isTrainer(),
+    getCurrentProfile(),
   ]);
 
   const isGame = event.type === "game";
@@ -532,6 +541,14 @@ export default async function EventDetailPage({
         />
         <SaveNotice />
       </form>
+
+      {/* Ausserhalb des Anwesenheits-Formulars: Formulare duerfen nicht verschachtelt sein. */}
+      <EventDocuments
+        eventId={event.id}
+        teamId={profile?.teamId ?? null}
+        canWrite={canWrite}
+        documents={documents ?? []}
+      />
     </div>
   );
 }
