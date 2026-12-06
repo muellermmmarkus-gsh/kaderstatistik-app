@@ -10,7 +10,7 @@ type AttendanceRow = {
   player_id: string;
   first_name: string;
   last_name: string;
-  type: "training" | "game";
+  type: "training" | "game" | "tournament";
   attended: number;
   total: number;
   attendance_pct: number;
@@ -22,7 +22,7 @@ type TrainerAttendanceRow = {
   trainer_id: string;
   first_name: string;
   last_name: string;
-  type: "training" | "game";
+  type: "training" | "game" | "tournament";
   attended: number;
   total: number;
   attendance_pct: number;
@@ -59,7 +59,7 @@ function countByPlayer(rows: AssessmentAttendanceRow[], field: "performance" | "
 type PivotRow = {
   first_name: string;
   last_name: string;
-  type: "training" | "game";
+  type: "training" | "game" | "tournament";
   attended: number;
   total: number;
   attendance_pct: number;
@@ -68,12 +68,13 @@ type PivotRow = {
 type View = "season" | "month";
 
 function pivotById<T extends PivotRow>(rows: T[], idOf: (row: T) => string) {
-  const byId = new Map<string, { id: string; name: string; training?: T; game?: T }>();
+  const byId = new Map<string, { id: string; name: string; training?: T; game?: T; tournament?: T }>();
 
   for (const row of rows) {
     const id = idOf(row);
     const entry = byId.get(id) ?? { id, name: `${row.first_name} ${row.last_name}` };
-    entry[row.type] = row;
+    // Andere Terminarten (z.B. Event) erscheinen in der Statistik nicht.
+    if (row.type === "training" || row.type === "game" || row.type === "tournament") entry[row.type] = row;
     byId.set(id, entry);
   }
 
@@ -82,8 +83,11 @@ function pivotById<T extends PivotRow>(rows: T[], idOf: (row: T) => string) {
 
 /** Monatsmatrix je Person (id fuer die Auswahl "einbeziehen"). */
 function toMonthMatrix(
-  monthPivot: { month: string; rows: { id: string; name: string; training?: PivotRow; game?: PivotRow }[] }[],
-  type: "training" | "game",
+  monthPivot: {
+    month: string;
+    rows: { id: string; name: string; training?: PivotRow; game?: PivotRow; tournament?: PivotRow }[];
+  }[],
+  type: "training" | "game" | "tournament",
 ) {
   const names = new Map<string, string>();
   for (const { rows } of monthPivot) {
@@ -227,7 +231,7 @@ export default async function StatsPage({
   }));
 
   return (
-    <div className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
+    <div className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
       <BackButton href="/" />
       <div className="mb-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -312,7 +316,7 @@ export default async function StatsPage({
                   personType="player"
                   excludedIds={excludedPlayerIds}
                   canWrite={canSeeAssessments}
-                  rows={seasonPivot.map(({ id, name, training, game }) => ({ id, name, training, game }))}
+                  rows={seasonPivot.map(({ id, name, training, game, tournament }) => ({ id, name, training, game, tournament }))}
                   {...(canSeeAssessments && {
                     performance: Object.fromEntries(performanceByPlayer),
                     motivation: Object.fromEntries(motivationByPlayer),
@@ -330,7 +334,13 @@ export default async function StatsPage({
                   personType="trainer"
                   excludedIds={excludedTrainerIds}
                   canWrite={canSeeAssessments}
-                  rows={trainerSeasonPivot.map(({ id, name, training, game }) => ({ id, name, training, game }))}
+                  rows={trainerSeasonPivot.map(({ id, name, training, game, tournament }) => ({
+                    id,
+                    name,
+                    training,
+                    game,
+                    tournament,
+                  }))}
                 />
               </section>
             </>
@@ -366,6 +376,18 @@ export default async function StatsPage({
                   excludedIds={excludedPlayerIds}
                   canWrite={canSeeAssessments}
                 />
+                <h3 className="mb-2 mt-6 text-sm font-medium text-zinc-600 dark:text-zinc-400">
+                  Turnier
+                </h3>
+                <StatsMonthTable
+                  caption="Spieler-Anwesenheit Turnier pro Monat"
+                  season={season}
+                  personType="player"
+                  months={months}
+                  rows={toMonthMatrix(monthPivot, "tournament")}
+                  excludedIds={excludedPlayerIds}
+                  canWrite={canSeeAssessments}
+                />
               </section>
 
               <section className="mb-10">
@@ -393,6 +415,18 @@ export default async function StatsPage({
                   personType="trainer"
                   months={trainerMonths}
                   rows={toMonthMatrix(trainerMonthPivot, "game")}
+                  excludedIds={excludedTrainerIds}
+                  canWrite={canSeeAssessments}
+                />
+                <h3 className="mb-2 mt-6 text-sm font-medium text-zinc-600 dark:text-zinc-400">
+                  Turnier
+                </h3>
+                <StatsMonthTable
+                  caption="Trainer-Anwesenheit Turnier pro Monat"
+                  season={season}
+                  personType="trainer"
+                  months={trainerMonths}
+                  rows={toMonthMatrix(trainerMonthPivot, "tournament")}
                   excludedIds={excludedTrainerIds}
                   canWrite={canSeeAssessments}
                 />

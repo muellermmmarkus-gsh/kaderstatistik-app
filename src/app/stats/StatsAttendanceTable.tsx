@@ -18,6 +18,7 @@ export type StatsRow = {
   name: string;
   training?: Attendance;
   game?: Attendance;
+  tournament?: Attendance;
 };
 
 /**
@@ -48,7 +49,7 @@ export default function StatsAttendanceTable({
   const showAssessment = !!performance;
   const { isIncluded, toggle, error } = useStatsExclusions(season, personType, excludedIds);
   const included = rows.filter((r) => isIncluded(r.id));
-  const cols = 3 + (showAssessment ? 3 : 0) + 1;
+  const cols = 4 + (showAssessment ? 3 : 0) + 1;
   const personLabel = personType === "player" ? "Spieler" : "Trainer";
 
   return (
@@ -66,6 +67,9 @@ export default function StatsAttendanceTable({
             </th>
             <th rowSpan={showAssessment ? 2 : 1} className="py-2 pr-10 align-bottom">
               Spiel
+            </th>
+            <th rowSpan={showAssessment ? 2 : 1} className="py-2 pr-10 align-bottom">
+              Turnier
             </th>
             {showAssessment && (
               <>
@@ -107,6 +111,9 @@ export default function StatsAttendanceTable({
               <td className="whitespace-nowrap py-2 pr-4">
                 {formatAverageAttendance(included.map((r) => r.game))}
               </td>
+              <td className="whitespace-nowrap py-2 pr-4">
+                {formatAverageAttendance(included.map((r) => r.tournament))}
+              </td>
               {showAssessment && (
                 <>
                   <td className="whitespace-nowrap px-6 py-2 text-center">
@@ -133,6 +140,7 @@ export default function StatsAttendanceTable({
                 <td className="whitespace-nowrap py-2">{entry.name}</td>
                 <td className="py-2">{formatPct(entry.training)}</td>
                 <td className="py-2">{formatPct(entry.game)}</td>
+                <td className="py-2">{formatPct(entry.tournament)}</td>
                 {showAssessment && (
                   <>
                     <td className="px-6 py-2 text-center">
