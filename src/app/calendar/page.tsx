@@ -2,7 +2,9 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { isTrainer } from "@/lib/supabase/profile";
 import BackButton from "@/components/BackButton";
+import { hasVacationData, schoolFreeDays } from "@/lib/bavariaHolidays";
 import CalendarGrid, { type DayCell } from "./CalendarGrid";
+import MonthPicker from "./MonthPicker";
 
 const WEEKDAY_LABELS = [
   "Montag",
@@ -204,7 +206,15 @@ export default async function CalendarPage({
 
   const today = new Date();
   const year = Number(yearParam) || today.getFullYear();
-  const month = Number(monthParam) || today.getMonth() + 1;
+  const requestedMonth = Number(monthParam);
+  const month =
+    Number.isInteger(requestedMonth) && requestedMonth >= 1 && requestedMonth <= 12
+      ? requestedMonth
+      : today.getMonth() + 1;
+  // Auswahl: drei Jahre zurueck bis vier voraus, plus das gerade angezeigte Jahr.
+  const selectableYears = [
+    ...new Set([...Array.from({ length: 8 }, (_, i) => today.getFullYear() - 3 + i), year]),
+  ].sort((a, b) => a - b);
 
   const weeks = getMonthWeeks(year, month);
   const rangeStart = toDateKey(weeks[0][0]);
@@ -311,6 +321,7 @@ export default async function CalendarPage({
   const prevMonth = month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
   const nextMonth = month === 12 ? { year: year + 1, month: 1 } : { year, month: month + 1 };
   const todayKey = toDateKey(today);
+  const schoolFree = schoolFreeDays(weeks.flat().map(toDateKey));
 
   // Praesentationsdaten fuer die (clientseitig interaktive) Kalendergrafik
   // vollstaendig serverseitig aufbereiten, damit CalendarGrid keine
@@ -330,6 +341,8 @@ export default async function CalendarPage({
         inMonth: day.getMonth() + 1 === month,
         isWeekend: day.getDay() === 0 || day.getDay() === 6,
         isToday: dateKey === todayKey,
+        holiday: schoolFree.get(dateKey)?.holiday ?? null,
+        vacation: schoolFree.get(dateKey)?.vacation ?? null,
         events: dayEvents.map((event) => ({
           id: event.id,
           colorClass: typeStyleByKey.get(event.type) ?? "bg-zinc-600 text-white",
@@ -355,10 +368,16 @@ export default async function CalendarPage({
     <div className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
       <BackButton href="/" />
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold">
-          Kalender – {MONTH_LABELS[month - 1]} {year}
-        </h1>
-        <div className="flex items-center gap-3 text-sm">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-xl font-semibold">Kalender</h1>
+          <MonthPicker
+            year={year}
+            month={month}
+            years={selectableYears}
+            monthLabels={MONTH_LABELS}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
           <Link
             href={`/calendar?year=${prevMonth.year}&month=${prevMonth.month}`}
             className="rounded border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
@@ -392,6 +411,10 @@ export default async function CalendarPage({
         <span className="flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Geburtstag
         </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-sm border border-yellow-400 bg-yellow-100 dark:border-yellow-700 dark:bg-yellow-900/60" />{" "}
+          Schulferien / schulfreier Feiertag (Bayern)
+        </span>
         {!!absences.length && <span className="text-zinc-400">·</span>}
         {[...new Set(absences.map((a) => a.trainer_id))].map((trainerId) => {
           const absence = absences.find((a) => a.trainer_id === trainerId);
@@ -406,6 +429,13 @@ export default async function CalendarPage({
           );
         })}
       </div>
+
+      {!hasVacationData(rangeStart, rangeEnd) && (
+        <p className="mb-3 text-xs text-zinc-500">
+          Für diesen Zeitraum sind keine oder nicht alle Ferientermine hinterlegt (vorhanden: Sommer
+          2024 bis Sommer 2030). Feiertage werden trotzdem angezeigt.
+        </p>
+      )}
 
       <div className="overflow-x-auto">
         <div className="min-w-[800px] border border-zinc-200 dark:border-zinc-800">

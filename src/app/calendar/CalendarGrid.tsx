@@ -10,6 +10,8 @@ export type DayCell = {
   inMonth: boolean;
   isWeekend: boolean;
   isToday: boolean;
+  holiday: string | null;
+  vacation: string | null;
   events: { id: string; colorClass: string; label: string; title: string }[];
   absences: { id: string; colorClass: string; label: string; title: string }[];
   birthdays: { key: string; label: string; title: string }[];
@@ -47,13 +49,19 @@ export default function CalendarGrid({
               key={day.dateKey}
               onClick={canWrite ? () => setSelectedDate(day.dateKey) : undefined}
               className={`h-28 min-w-0 overflow-y-auto border-r border-zinc-100 p-1.5 last:border-r-0 dark:border-zinc-900 ${
-                day.isWeekend ? "bg-slate-50 dark:bg-zinc-900/40" : ""
-              } ${!day.inMonth ? "bg-zinc-50 dark:bg-zinc-950" : ""} ${
+                day.vacation || day.holiday
+                  ? "bg-yellow-50 dark:bg-yellow-950/30"
+                  : !day.inMonth
+                    ? "bg-zinc-50 dark:bg-zinc-950"
+                    : day.isWeekend
+                      ? "bg-slate-50 dark:bg-zinc-900/40"
+                      : ""
+              } ${
                 canWrite ? "cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800/40" : ""
               }`}
             >
               <div
-                className={`mb-1 text-right text-xs ${
+                className={`mb-1 flex items-baseline justify-between gap-1 text-xs ${
                   !day.inMonth
                     ? "text-zinc-400 dark:text-zinc-600"
                     : day.isToday
@@ -61,6 +69,12 @@ export default function CalendarGrid({
                       : "text-zinc-600 dark:text-zinc-400"
                 }`}
               >
+                <span
+                  className="min-w-0 truncate text-[10px] font-normal text-yellow-800 dark:text-yellow-500"
+                  title={day.vacation ?? undefined}
+                >
+                  {day.vacation}
+                </span>
                 {day.isToday ? (
                   <span className="rounded-full bg-zinc-900 px-1.5 py-0.5 text-white dark:bg-zinc-100 dark:text-zinc-900">
                     {String(day.dayNumber).padStart(2, "0")}
@@ -70,6 +84,14 @@ export default function CalendarGrid({
                 )}
               </div>
               <div className="flex flex-col gap-1">
+                {day.holiday && (
+                  <span
+                    className="block rounded border border-yellow-400 bg-yellow-100 px-1.5 py-0.5 text-xs break-words text-yellow-900 dark:border-yellow-700 dark:bg-yellow-900/60 dark:text-yellow-100"
+                    title={`${day.holiday} (schulfrei)`}
+                  >
+                    {day.holiday}
+                  </span>
+                )}
                 {day.events.map((event) => (
                   <Link
                     key={event.id}

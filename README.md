@@ -225,6 +225,10 @@ Registrierungsdatum, Logins) mit Freigabe/Zuordnung, die Teams (Teamname,
 Name im Spielbetrieb) sowie die Login-Historie je Datum, Woche und Monat.
 Der eigene Zugang des Admins ist dort gesperrt.
 
+### Schulferien und Feiertage im Kalender
+
+Schulferien und schulfreie Feiertage in Bayern stehen in `src/lib/bavariaHolidays.ts` und erscheinen automatisch im Kalender aller Teams (gelb hinterlegt), ohne Eintrag in der Datenbank. Feiertage werden fuer jedes Jahr berechnet. Die Ferien sind aus der amtlichen Ferienordnung (BayMBl. 2022 Nr. 747) uebernommen und reichen bis zu den Sommerferien 2030; spaetere Schuljahre muessen nach der Veroeffentlichung in der Liste ergaenzt werden.
+
 ### Geburtstage im Kalender
 
 Geburtstage von aktiven Spielern und Trainern (`player_private.birth_date` / `trainers.birth_date`; Spieler-Geburtstage sehen nur Trainer) werden **nicht** als eigene Termine gespeichert, sondern im Kalender bei jedem Aufruf live aus den Stammdaten berechnet (jahresunabhaengig anhand von Monat/Tag) und in Gelb/Amber dargestellt. Dadurch erscheinen neu angelegte Spieler/Trainer automatisch im Kalender, und geloeschte bzw. deaktivierte Spieler/Trainer verschwinden automatisch wieder – ganz ohne zusaetzliche Pflege.
